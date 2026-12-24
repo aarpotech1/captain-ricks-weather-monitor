@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Captain Rick's Weather Monitor — AARPOTECH</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Courier New", ui-monospace, monospace;
+    background: #0b0e13; color: #d8e2ec;
+    min-height: 100vh; padding: 22px 16px 40px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .frame { width: 100%; max-width: 760px; }
+  header { text-align: center; margin-bottom: 18px; }
+  header img {
+    width: 168px; height: auto; border: 3px solid #b98a2f;
+    border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.6);
+  }
+  h1 {
+    margin-top: 14px; font-size: 1.45rem; letter-spacing: .14em;
+    color: #f0c75e; text-transform: uppercase;
+  }
+  .sub { margin-top: 5px; font-size: .85rem; opacity: .75; letter-spacing: .06em; }
+  .panel {
+    background: #12161f; border: 1px solid #2a3345; border-radius: 8px;
+    padding: 16px 18px; margin-bottom: 16px;
+  }
+  .panel h2 {
+    font-size: .95rem; letter-spacing: .18em; color: #8fb8dd;
+    text-transform: uppercase; border-bottom: 1px solid #2a3345;
+    padding-bottom: 8px; margin-bottom: 12px;
+  }
+  #now-temp { font-size: 2.6rem; color: #fff; line-height: 1; }
+  #now-cond { font-size: 1.05rem; margin: 6px 0 10px; color: #f0c75e; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; font-size: .92rem; }
+  .grid b { color: #8fb8dd; font-weight: normal; }
+  .period { padding: 8px 0; border-bottom: 1px dashed #232b3a; font-size: .93rem; }
+  .period:last-child { border-bottom: none; }
+  .period .pname { color: #f0c75e; }
+  .period .ptemp { color: #fff; }
+  .alert {
+    border: 1px solid #a33; background: #2a1113; border-radius: 6px;
+    padding: 10px 12px; margin-bottom: 10px; font-size: .93rem;
+  }
+  .alert .ev { color: #ff9a8a; font-weight: bold; letter-spacing: .05em; }
+  .none { font-size: .95rem; opacity: .85; }
+  #radar-img { width: 100%; height: auto; border: 1px solid #2a3345; border-radius: 4px; background: #000; }
+  .note { font-size: .8rem; opacity: .6; margin-top: 8px; }
+  #stamp { text-align: center; font-size: .8rem; opacity: .6; margin-top: 4px; }
+  #err { color: #ff9a8a; text-align: center; min-height: 1.2em; margin-bottom: 10px; font-size: .9rem; }
+  footer { text-align: center; margin-top: 10px; font-size: .78rem; letter-spacing: .22em; opacity: .5; }
+  button {
+    font-family: inherit; background: #1b2740; color: #d8e2ec;
+    border: 1px solid #3b5079; border-radius: 6px; padding: 9px 22px;
+    font-size: .95rem; letter-spacing: .1em; cursor: pointer; margin-bottom: 16px;
+  }
+  button:active { background: #27395c; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <header>
+    <img src="captain-rick.jpg" alt="Captain Rick on the bridge">
+    <h1>Captain Rick's Weather Monitor</h1>
+    <div class="sub">National Weather Service — Home Base: Lansing/Holt, MI</div>
+  </header>
+
+  <div id="err"></div>
+  <div style="text-align:center"><button id="refresh">↻ REFRESH THE SKY</button></div>
+
+  <section class="panel">
+    <h2>Current Conditions</h2>
+    <div id="now-temp">—</div>
+    <div id="now-cond">Reading the station…</div>
+    <div class="grid" id="now-grid"></div>
+    <div class="note" id="now-station"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Active Alerts</h2>
+    <div id="alerts"><span class="none">Checking the wire…</span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Forecast</h2>
+    <div id="forecast">Loading the grid…</div>
+  </section>
+
+  <section class="panel">
+    <h2>Radar — KGRR Grand Rapids</h2>
+    <img id="radar-img" src="https://radar.weather.gov/ridge/standard/KGRR_loop.gif" alt="Live NWS radar loop, KGRR">
+    <div class="note">Animated NWS radar loop for the station covering Lansing. Refreshes itself every 5 minutes.</div>
+  </section>
+
+  <div id="stamp"></div>
+  <footer>AARPOTECH</footer>
+</div>
+
+<script>
+(function () {
+  var LAT = 42.6915, LON = -84.5484;
+  var API = "https://api.weather.gov";
+  var errEl = document.getElementById("err");
+
+  function getJSON(url) {
+    return fetch(url, { headers: { "Accept": "application/geo+json" } })
+      .then(function (r) { if (!r.ok) throw new Error("NWS " + r.status); return r.json(); });
+  }
+  function cToF(c) { return c === null || c === undefined ? null : c * 9 / 5 + 32; }
+  function kmhMph(k) { return k === null || k === undefined ? null : k * 0.621371; }
+  function fmt(x, unit) { return x === null ? "not reported" : Math.round(x) + unit; }
+  function windDir(deg) {
+    if (deg === null || deg === undefined) return "";
+    var pts = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+    return pts[Math.floor(((deg + 11.25) % 360) / 22.5)];
+  }
+
+  function load() {
+    errEl.textContent = "";
+    getJSON(API + "/points/" + LAT + "," + LON).then(function (pt) {
+      var p = pt.properties;
+      // current conditions from the nearest station
+      getJSON(p.observationStations).then(function (st) {
+        var s = st.features[0].properties;
+        getJSON(API + "/stations/" + s.stationIdentifier + "/observations/latest").then(function (o) {
+          var v = o.properties;
+          document.getElementById("now-temp").textContent = fmt(cToF(v.temperature.value), "°F");
+          document.getElementById("now-cond").textContent = v.textDescription || "—";
+          var wind = windDir(v.windDirection.value) + " at " + fmt(kmhMph(v.windSpeed.value), " mph");
+          if (v.windGust.value) wind += ", gusting " + Math.round(kmhMph(v.windGust.value)) + " mph";
+          var rows = [
+            ["Wind", wind],
+            ["Humidity", fmt(v.relativeHumidity.value, "%")],
+            ["Dewpoint", fmt(cToF(v.dewpoint.value), "°F")],
+            ["Pressure", v.barometricPressure.value ? (v.barometricPressure.value * 0.0002953).toFixed(2) + " inHg" : "not reported"]
+          ];
+          document.getElementById("now-grid").innerHTML = rows.map(function (r) {
+            return "<div><b>" + r[0] + ":</b> " + r[1] + "</div>";
+          }).join("");
+          document.getElementById("now-station").textContent =
+            "Station " + s.stationIdentifier + " (" + (s.name || "") + ") — observed " +
+            new Date(v.timestamp).toLocaleString();
+        }).catch(showErr);
+      }).catch(showErr);
+      // forecast
+      getJSON(p.forecast).then(function (fc) {
+        document.getElementById("forecast").innerHTML =
+          fc.properties.periods.slice(0, 6).map(function (per) {
+            return "<div class='period'><span class='pname'>" + per.name + "</span>: " +
+              "<span class='ptemp'>" + per.temperature + "°" + per.temperatureUnit + "</span> — " +
+              per.shortForecast + " — wind " + per.windSpeed + " " + per.windDirection + "</div>";
+          }).join("");
+      }).catch(showErr);
+      document.getElementById("stamp").textContent =
+        "NWS office " + p.cwa + " — grid " + p.gridId + " " + p.gridX + "," + p.gridY +
+        " — radar " + p.radarStation + " — read " + new Date().toLocaleString();
+    }).catch(showErr);
+    // alerts
+    getJSON(API + "/alerts/active?point=" + LAT + "," + LON).then(function (al) {
+      var box = document.getElementById("alerts");
+      if (!al.features.length) {
+        box.innerHTML = "<span class='none'>No active alerts for home base. The wire is quiet.</span>";
+        return;
+      }
+      box.innerHTML = al.features.map(function (f) {
+        var a = f.properties;
+        return "<div class='alert'><span class='ev'>*** " + a.event + "***</span> — severity: " +
+          (a.severity || "?") + "<br>" + (a.headline || "") +
+          "<br>Ends: " + (a.ends || a.expires || "?") + "</div>";
+      }).join("");
+    }).catch(showErr);
+  }
+  function showErr(e) { errEl.textContent = "The Weather Service didn't answer (" + e.message + "). Try the refresh button."; }
+
+  document.getElementById("refresh").addEventListener("click", load);
+  load();
+
+  // radar self-refresh every 5 minutes (cache-buster)
+  setInterval(function () {
+    var img = document.getElementById("radar-img");
+    img.src = "https://radar.weather.gov/ridge/standard/KGRR_loop.gif?t=" + Date.now();
+  }, 300000);
+})();
+</script>
+</body>
+</html>

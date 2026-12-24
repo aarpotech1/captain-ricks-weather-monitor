@@ -1,0 +1,88 @@
+THE CAPTAIN'S COMPILED NOTES — CAPTAIN RICK'S WEATHER MONITOR
+====================================================================
+Compiled and edited under the Captain's Notes Law (December 23,
+2026): "All my notes will be compiled and edited and accordingly
+distributed through each file." The Captain's own notes for this
+build, gathered from the loose note papers in this folder into
+one record, distributed with the build's papers. Each note stands
+under its own name below; the originals remain in the folder as
+the working papers. Credits and thanks for this build stand in
+CREDITS.txt in this folder.
+
+Compiled from:
+  - BUILD-NOTES.txt
+====================================================================
+
+
+
+--------------------------------------------------------------------
+SOURCE NOTE: BUILD-NOTES.txt
+--------------------------------------------------------------------
+
+CAPTAIN RICK'S WEATHER MONITOR — BUILD NOTES (2026-12-23)
+
+FILES
+- captain_ricks_weather_monitor.py — stdlib-only Python monitor (report + --watch).
+- weather-monitor-panel.html — single-file panel: portrait, live conditions,
+  forecast, alerts, radar.
+- captain-rick.jpg — the Captain's portrait (copied from his upload), used in the panel.
+
+VERIFIED LIVE (2026-12-23 ~08:45 AM EST)
+- /points/42.6915,-84.5484 resolves to NWS office GRR, grid GRR 80,37,
+  radarStation KGRR, timezone America/Detroit, relative location Lansing, MI.
+- Python report ran clean end to end: current conditions from KLAN
+  (Capital Region International Airport), observed 2026-12-23T13:25Z —
+  Rain and Fog/Mist, 46°F, dewpoint 43°F, humidity 87%, wind SSE 14 mph,
+  pressure 29.68 inHg. Forecast: 6 periods printed. Alerts: 1 active.
+- Alert correctness fix: the Wind Advisory's `ends` (2026-12-24T22:00-05:00)
+  matches its headline ("until December 24 at 10:00PM EST"); the raw
+  `expires` field (Dec 23 10:00) is the message expiry, NOT the event end.
+  The program prints `ends` first, falls back to `expires`. Re-ran after
+  the fix — output now matches the headline.
+- Radar: https://radar.weather.gov/ridge/standard/KGRR_loop.gif —
+  HTTP 200, Content-Type image/gif, 1,390,485 bytes, GIF89a header.
+  KGRR is the radar station NWS itself assigns to this point (from the
+  /points response), which settles the KGRR/KDTX/KIWX question.
+- FALLBACK (verified, not needed): KDTX_loop.gif and KIWX_loop.gif at the
+  same ridge/standard path also returned HTTP 200 image/gif
+  (1,158,827 and 1,256,208 bytes) if KGRR ever goes dark.
+- Panel re-read end to end: portrait path (captain-rick.jpg, same folder),
+  NWS fetch flow (points → stations → latest obs, forecast, active alerts),
+  radar img + 5-minute cache-busted refresh all in place.
+
+NOT VERIFIED
+- The panel's client-side rendering was not run in a live browser here;
+  its code paths mirror the verified Python calls against the same
+  api.weather.gov endpoints (which serve CORS headers). First open in a
+  browser is the visual check.
+- --watch mode was not run for a full 10-minute cycle; it shares the same
+  alerts() call the report verified.
+
+FLEET RECOMPILE PASS (2026-12-23, NEW SEARCH — GitHub + SourceForge)
+- Searched: GitHub (Basmilius Meteocons weather icons, MIT;
+  weather-icons, MIT/OFL; NWS client libraries) and SourceForge
+  (mySQM+ weather station — all-rights-reserved firmware, nothing
+  shippable; its feature list confirms Beaufort + wind chill as
+  the standard weather-station readouts).
+- FOLDED IN (both U.S. Government / public-domain standards, no
+  external code copied — implemented in our own readable code in
+  the Python program and mirrored in the panel):
+  * NWS Wind Chill Temperature formula (weather.gov):
+    WC = 35.74 + 0.6215T - 35.75 V^0.16 + 0.4275 T V^0.16,
+    shown as "Feels like (NWS wind chill)" only inside its
+    defined domain (T at or below 50 F, wind above 3 mph).
+  * The standard WMO Beaufort wind scale, appended to the wind
+    line as "Beaufort force N (description)".
+- NOT folded: Meteocons animated SVG icons (MIT) — the panel is
+  a text instrument; NWS condition text is free text, so mapping
+  it to icon files is error-prone and would bloat the package
+  with dozens of SVGs. Not genuinely better here. NWS client
+  libraries add dependencies the stdlib-only program does not
+  need.
+- VERIFIED (changed part only): py_compile clean; wind chill
+  matches the NWS's own worked examples — 0 F at 15 mph = -19 F,
+  40 F at 5 mph = 36 F (NWS chart); out-of-domain inputs return
+  None (2/2); Beaufort 0.5/14/25/80 mph = F0 Calm / F4 Moderate
+  breeze / F6 Strong breeze / F12 Hurricane force (4/4); panel
+  JS passes node --check and its windChillF/beaufort in node
+  returned the same -19 / 36 / F4 results (3/3 cross-checks).
